@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "engine": "Cloudflare D1 SQLite",
+  "tables": {
+    "days": [
+      "day TEXT PRIMARY KEY",
+      "revision INTEGER NOT NULL",
+      "entry TEXT NOT NULL"
+    ],
+    "plans": [
+      "id TEXT PRIMARY KEY",
+      "created TEXT NOT NULL",
+      "deleted INTEGER NOT NULL DEFAULT 0"
+    ],
+    "versions": [
+      "id TEXT PRIMARY KEY",
+      "planId TEXT NOT NULL REFERENCES plans(id)",
+      "title TEXT NOT NULL",
+      "start TEXT NOT NULL",
+      "end TEXT NOT NULL",
+      "priority INTEGER NOT NULL",
+      "success TEXT NOT NULL",
+      "minutes INTEGER NOT NULL",
+      "improvement TEXT NOT NULL",
+      "saved TEXT NOT NULL"
+    ],
+    "tasks": [
+      "id TEXT PRIMARY KEY",
+      "planId TEXT NOT NULL REFERENCES plans(id)",
+      "title TEXT NOT NULL",
+      "due TEXT NOT NULL",
+      "priority INTEGER NOT NULL",
+      "tag TEXT NOT NULL",
+      "minutes INTEGER NOT NULL",
+      "deleted INTEGER NOT NULL DEFAULT 0"
+    ],
+    "logs": [
+      "id TEXT PRIMARY KEY",
+      "taskId TEXT NOT NULL REFERENCES tasks(id)",
+      "start TEXT NOT NULL",
+      "end TEXT NOT NULL",
+      "minutes INTEGER NOT NULL",
+      "reason TEXT NOT NULL"
+    ],
+    "completions": [
+      "taskId TEXT PRIMARY KEY REFERENCES tasks(id)",
+      "saved TEXT NOT NULL"
+    ],
+    "reviews": [
+      "planId TEXT PRIMARY KEY REFERENCES plans(id)",
+      "note TEXT NOT NULL",
+      "next TEXT NOT NULL",
+      "saved TEXT NOT NULL"
+    ],
+    "goal_checks": [
+      "planId TEXT PRIMARY KEY REFERENCES plans(id)",
+      "saved TEXT NOT NULL"
+    ]
+  },
+  "relations": [
+    "plans.id 1:N versions.planId (latest rowid is current, earliest is original)",
+    "plans.id 1:N tasks.planId",
+    "tasks.id 1:N logs.taskId",
+    "tasks.id 1:0..1 completions.taskId",
+    "plans.id 1:0..1 reviews.planId",
+    "reviews.next copied into new versions.improvement on user request",
+    "days is a retained v1 table, excluded from v2 metrics",
+    "plans.id 1:0..1 goal_checks.planId (independent of task completions and logs)"
+  ],
+  "rules": {
+    "zone": "Asia/Seoul",
+    "dates": "YYYY-MM-DD inclusive; task due date determines reporting period. Overdue when due < today in Seoul and no completion.",
+    "logs": "YYYY-MM-DDTHH:mm Seoul local time. end >= start. Actual minutes can exclude breaks.",
+    "audit": "created and saved are UTC ISO 8601",
+    "minutes": "integer 0..525600; actual minus expected",
+    "priority": "1 high, 2 medium, 3 low",
+    "deleted": "1 hidden, 0 active; export includes hidden data",
+    "blocked": "distinct active tasks with at least one nonblank reason",
+    "sorting": "due ASC, priority ASC or minutes DESC, then UUID ASC"
+  }
+}

@@ -1,0 +1,1 @@
+{"name":"re-day","type":"module","private":true,"scripts":{"build":"node scripts/build.mjs"}}
