@@ -202,7 +202,7 @@ textarea{background:repeating-linear-gradient(var(--paper) 0 29px,#e7e8e4 29px 3
 #content>article.planSheet .goalBox.achieved{background:#e5f0e4}
 .planSheet .goalBox span span{display:inline-block;margin:0 0 0 12px;font-size:13px}
 .planSheet .compact{margin-top:6px}
-.catTitle{display:flex;align-items:center;gap:16px;font-size:28px;margin:0;white-space:nowrap}
+.catTitle{display:flex;align-items:center;gap:16px;font-size:30px;margin:0;white-space:nowrap}
 .littleCat{width:76px;height:40px}
 #shelf{padding-top:14px}
 :is(#study,#shelf)>.row:first-child{margin:8px 0 18px;min-height:44px;flex-wrap:wrap}
