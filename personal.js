@@ -11,6 +11,9 @@ function loginScreen(){
 }
 function loginMode(signup){
  joining=signup
+ auth.elements.login.minLength=joining?8:1
+ auth.elements.login.maxLength=joining?12:24
+ auth.elements.password.minLength=joining?8:1
  $('enter').textContent=joining?'가입하고 로그인':'로그인'
  $('switchAuth').textContent=joining?'로그인으로 돌아가기':'회원가입'
  auth.elements.password.autocomplete=joining?'new-password':'current-password'
@@ -51,7 +54,7 @@ function personalAction(a){
   modal(a==='delete'?'계정과 모든 기록 삭제':'비밀번호 변경',
   (a==='delete'?'<p>삭제 후 되돌릴 수 없어요. 필요한 자료는 먼저 내보내세요.</p>':'<p>변경하면 모든 기기에서 로그아웃돼요.</p>')+
   '<label>현재 비밀번호<input type="password" autocomplete="current-password" required name="password"></label>'+
-  (a==='password'?'<label>새 비밀번호<input type="password" autocomplete="new-password" minlength="12" maxlength="128" required name="newPassword"></label>':'')+
+  (a==='password'?'<label>새 비밀번호<input type="password" autocomplete="new-password" minlength="8" placeholder="8자 이상" maxlength="128" required name="newPassword"></label>':'')+
   btn('accountConfirm',a==='delete'?'영구 삭제':'변경하고 로그아웃','','primary'))
   $('edit').dataset.operation=a;return true
  }

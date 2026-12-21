@@ -141,7 +141,7 @@ async function handle(req,{DB}){
   check(str(b.login,50)&&str(b.password,128),authError)
   const login=b.login.trim().toLowerCase()
   if(path==='/join'){
-   check(/^[a-z0-9_]{4,24}$/.test(login)&&b.password.length>=12&&b.password.trim().length>=12,'아이디는 영문·숫자·밑줄 4~24자, 비밀번호는 12~128자로 입력하세요.')
+   check(/^[a-z0-9_]{8,12}$/.test(login)&&b.password.length>=8&&b.password.trim().length>=8,'아이디는 영문·숫자·밑줄 8~12자, 비밀번호는 8~128자로 입력하세요.')
    const result=await sql('INSERT OR IGNORE INTO accounts(id,login,verifier,diary) VALUES(?,?,?,?)',crypto.randomUUID(),login,await hash(b.password),JSON.stringify(empty())).run()
    return result.meta.changes?reply({ok:true},201):reply({error:'사용할 수 없는 아이디예요.'},409)
   }
@@ -167,7 +167,7 @@ async function handle(req,{DB}){
   if(path==='/delete'){
    await sql('DELETE FROM accounts WHERE id=? AND verifier=?',a.id,a.verifier).run()
   }else{
-   check(str(b.newPassword,128)&&b.newPassword.trim().length>=12&&b.newPassword!==b.password,'새 비밀번호를 12~128자로 입력하세요.')
+   check(str(b.newPassword,128)&&b.newPassword.trim().length>=8&&b.newPassword!==b.password,'새 비밀번호를 8~128자로 입력하세요.')
    await DB.batch([sql('UPDATE accounts SET verifier=? WHERE id=? AND verifier=?',await hash(b.newPassword),a.id,a.verifier),sql('DELETE FROM sessions WHERE owner=?',a.id)])
   }
   return reply({ok:true},200,{'Set-Cookie':cookie()})

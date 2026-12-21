@@ -13,7 +13,7 @@
 - 조회는 app.js의 load → GET /api → worker/index.js의 handle입니다. 세션을 계정과 조인해 본인 문서만 가져옵니다. GET /api/plan/{id}는 entitled로 소유 문서를 확인합니다. POST /api도 mutate에서 본인 자료만 찾고 계정 ID, 세션, revision을 다시 대조한 뒤 업데이트합니다. 전체 목록과 내보내기도 동일하게 제한합니다. 각 계정의 diary 문서에 T06 관계를 유지합니다. 스키마는 drizzle/0003_accounts.sql에 있습니다.
 
 ## ④ 안 열리는 것을 확인한 기록
-아래 결과는 tests.mjs에서 일회용 두 계정 A와 B를 만들고 동일 Worker의 로컬 SQLite 환경에서 얻었습니다. 각 계정에 계획과 할 일을 하나씩 만들었습니다. 계정 이름은 test_a와 test_b입니다. 원문 비밀번호와 세션은 남기지 않았습니다.
+아래 결과는 tests.mjs에서 일회용 두 계정 A와 B를 만들고 동일 Worker의 로컬 SQLite 환경에서 얻었습니다. 각 계정에 계획과 할 일을 하나씩 만들었습니다. 계정 이름은 test_aaa와 test_bbb입니다. 원문 비밀번호와 세션은 남기지 않았습니다.
 
 | 점검 | 정상 요청 | 비교 요청과 결과 |
 |---|---|---|

@@ -11,8 +11,17 @@ async function call(path,body,token='',status=200,extra={}){
  assert.equal(r.status,status,path+' '+body?.op+' '+r.status)
  return {data:JSON.parse(raw),cookie:r.headers.get('set-cookie')?.split(';')[0]}
 }
+const short=password.slice(0,7),eight=password.slice(0,8)
+for(const login of ['a'.repeat(7),'a'.repeat(13)])await call('/join',{login,password},'',400)
+await call('/join',{login:'a'.repeat(8),password:short},'',400)
+for(const login of ['a'.repeat(8),'a'.repeat(12)]){
+ await call('/join',{login,password:eight},'',201)
+ const {cookie}=await call('/login',{login,password:eight})
+ await call('/delete',{password:eight},cookie)
+}
+console.log('PASS ID 8-12, password 8 without symbols')
 const stats=[]
-for(const login of ['test_a','test_b']){
+for(const login of ['test_aaa','test_bbb']){
  await call('/join',{login,password},'',201)
  await call('/join',{login,password},'',409)
  const {cookie}=await call('/login',{login,password})
@@ -27,7 +36,7 @@ const hashes=db.prepare('SELECT verifier FROM accounts').all()
 assert.notEqual(hashes[0].verifier,hashes[1].verifier)
 console.log('Disposable account A verifier',hashes[0].verifier)
 console.log('PASS same password, distinct stored hashes, duplicate join 409')
-const bad=await call('/login',{login:'test_a',password:crypto.randomUUID()},'',401)
+const bad=await call('/login',{login:'test_aaa',password:crypto.randomUUID()},'',401)
 assert.deepEqual(bad.data,(await call('/login',{login:'absent',password},'',401)).data)
 for(const [me,other] of [stats,stats.slice().reverse()]){
  const read=async who=>(await call('/api',null,who.cookie)).data
@@ -54,7 +63,8 @@ await call('/api/plan/'+a.id,null,'',401)
 await call('/api',{op:'done'},a.cookie,403,{origin:'https://different.invalid'})
 await call('/logout',{},a.cookie)
 await call('/api',null,a.cookie,401)
-await call('/password',{password,newPassword:crypto.randomUUID()},b.cookie)
+await call('/password',{password,newPassword:short},b.cookie,400)
+await call('/password',{password,newPassword:eight},b.cookie)
 await call('/api',null,b.cookie,401)
 console.log('PASS anonymous 401, wrong origin 403, logout and password change revoke session 401')
 const realNow=Date.now
