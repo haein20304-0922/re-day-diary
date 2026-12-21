@@ -137,6 +137,21 @@ async function handle(req,{DB}){
   check(raw.length<=350000)
   b=JSON.parse(raw);check(b&&typeof b==='object'&&!Array.isArray(b))
  }else if(req.method!=='GET')return reply({},405)
+ if(post&&path==='/reset'){
+  const error='아이디와 복구 코드를 확인해 주세요.'
+  check(str(b.login,24)&&str(b.code,80),error)
+  check(str(b.password,128)&&b.password.trim().length>=8,'새 비밀번호는 8~128자로 입력하세요.')
+  const code=b.code.replace(/[\s-]/g,'').toLowerCase()
+  check(/^[a-f0-9]{32}$/.test(code),error)
+  const login=b.login.trim().toLowerCase(), proof=await digest(code)
+  const next=await hash(b.password)
+  const [result]=await DB.batch([
+   sql('UPDATE accounts SET verifier=?, recovery=NULL WHERE login=? AND recovery=?',next,login,proof),
+   sql('DELETE FROM sessions WHERE owner IN (SELECT id FROM accounts WHERE login=? AND verifier=?)',login,next)
+  ])
+  check(result.meta.changes===1,error)
+  return reply({ok:true})
+ }
  if(post&&['/login','/join'].includes(path)){
   check(str(b.login,50)&&str(b.password,128),authError)
   const login=b.login.trim().toLowerCase()
@@ -162,13 +177,19 @@ async function handle(req,{DB}){
   await sql('DELETE FROM sessions WHERE digest=?',key).run()
   return reply({ok:true},200,{'Set-Cookie':cookie()})
  }
- if(post&&['/password','/delete'].includes(path)){
+ if(post&&['/password','/delete','/recovery'].includes(path)){
   check(str(b.password,128)&&equal(await hash(b.password,a.verifier.split('$')[2]),a.verifier),'현재 비밀번호를 확인해 주세요.')
+  if(path==='/recovery'){
+   const code=random(16)
+   const result=await sql('UPDATE accounts SET recovery=? WHERE id=? AND verifier=? AND EXISTS (SELECT 1 FROM sessions WHERE owner=? AND digest=? AND expires>?)',await digest(code),a.id,a.verifier,a.id,key,Date.now()).run()
+   if(!result.meta.changes)return denied()
+   return reply({code:code.match(/.{4}/g).join('-')})
+  }
   if(path==='/delete'){
    await sql('DELETE FROM accounts WHERE id=? AND verifier=?',a.id,a.verifier).run()
   }else{
    check(str(b.newPassword,128)&&b.newPassword.trim().length>=8&&b.newPassword!==b.password,'새 비밀번호를 8~128자로 입력하세요.')
-   await DB.batch([sql('UPDATE accounts SET verifier=? WHERE id=? AND verifier=?',await hash(b.newPassword),a.id,a.verifier),sql('DELETE FROM sessions WHERE owner=?',a.id)])
+   await DB.batch([sql('UPDATE accounts SET verifier=?, recovery=NULL WHERE id=? AND verifier=?',await hash(b.newPassword),a.id,a.verifier),sql('DELETE FROM sessions WHERE owner=?',a.id)])
   }
   return reply({ok:true},200,{'Set-Cookie':cookie()})
  }

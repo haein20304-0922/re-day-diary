@@ -1,4 +1,4 @@
-let joining=false,practice=false
+let joining=false,practice=false,recovering=false
 const auth=$('auth')
 const send=async(path,b)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
 function loginScreen(){
@@ -9,24 +9,37 @@ function loginScreen(){
  $('landing').hidden=false;document.documentElement.classList.add('start')
  auth.reset()
 }
-function loginMode(signup){
+function loginMode(signup,resetting=false){
  joining=signup
+ recovering=resetting
+ $('forgot').hidden=joining||recovering
+ $('codeRow').hidden=auth.elements.code.disabled=!recovering
+ auth.elements.code.value=''
+ $('passwordTitle').textContent=recovering?'새 비밀번호':'비밀번호'
  auth.elements.login.minLength=joining?8:1
  auth.elements.login.maxLength=joining?12:24
- auth.elements.password.minLength=joining?8:1
- $('enter').textContent=joining?'가입하고 로그인':'로그인'
- $('switchAuth').textContent=joining?'로그인으로 돌아가기':'회원가입'
- auth.elements.password.autocomplete=joining?'new-password':'current-password'
+ auth.elements.password.minLength=joining||recovering?8:1
+ $('enter').textContent=recovering?'비밀번호 재설정':joining?'가입하고 로그인':'로그인'
+ $('switchAuth').textContent=joining||recovering?'로그인으로 돌아가기':'회원가입'
+ auth.elements.password.autocomplete=joining||recovering?'new-password':'current-password'
  auth.elements.password.value=''
- $('feedback').textContent=joining?'이 다이어리 전용 비밀번호를 사용하세요.':''
+ $('feedback').textContent=recovering?'미리 발급한 복구 코드가 필요해요. 재설정하면 모든 기기에서 로그아웃돼요.':joining?'가입 후 설정에서 복구 코드를 발급받아 보관하세요.':''
 }
-$('switchAuth').onclick=()=>loginMode(!joining)
+$('forgot').onclick=()=>loginMode(false,true)
+$('switchAuth').onclick=()=>loginMode(!joining&&!recovering)
 auth.onsubmit=async e=>{
  e.preventDefault()
  if(busy)return
  busy=true;auth.inert=true
  const data=Object.fromEntries(new FormData(auth))
  try{
+  if(recovering){
+   const r=await send('/reset',data)
+   if(!r.ok)throw Error((await r.json()).error)
+   loginMode(false)
+   $('feedback').textContent='새 비밀번호로 로그인하고 설정에서 복구 코드를 다시 발급받으세요.'
+   return
+  }
   if(joining){
    const created=await send('/join',data)
    if(!created.ok)throw Error((await created.json()).error)
@@ -45,14 +58,18 @@ function personalAction(a){
  if(a==='settings'){
   modal('설정','<p>'+esc(db.login)+' 님</p><div class="settingsList"><a href="/export.json" download>내 데이터 내보내기<span>JSON</span></a>'+
   (db.imported?'<p>6번 이전 완료 · 계획 '+db.imported.plans+'개 · 실행 '+db.imported.logs+'건</p>':btn('importFile','6번 기록 가져오기 · JSON'))+
-  btn('password','비밀번호 변경')+btn('logout','로그아웃')+btn('delete','계정 삭제')+'</div><p class="muted">계정을 삭제하면 이 계정의 기록과 관찰, 연습값이 모두 삭제됩니다. 6번 사이트에 공개된 원본은 그대로 남습니다.</p>')
+  btn('password','비밀번호 변경')+btn('recovery','복구 코드 발급')+btn('logout','로그아웃')+btn('delete','계정 삭제')+'</div><p class="muted">계정을 삭제하면 이 계정의 기록과 관찰, 연습값이 모두 삭제됩니다. 6번 사이트에 공개된 원본은 그대로 남습니다.</p>')
   return true
  }
  if(a==='importFile'){$('transfer').click();return true}
  if(a==='logout'){accountAction(a,{});return true}
+ if(a==='recovery'){
+  modal('복구 코드 발급','<p>비밀번호를 잊었을 때 한 번 쓸 수 있어요. 새로 발급하면 이전 코드는 무효가 돼요.</p><label>현재 비밀번호<input type="password" autocomplete="current-password" required name="password"></label>'+btn('accountConfirm','코드 발급','','primary'))
+  $('edit').dataset.operation=a;return true
+ }
  if(a==='password'||a==='delete'){
   modal(a==='delete'?'계정과 모든 기록 삭제':'비밀번호 변경',
-  (a==='delete'?'<p>삭제 후 되돌릴 수 없어요. 필요한 자료는 먼저 내보내세요.</p>':'<p>변경하면 모든 기기에서 로그아웃돼요.</p>')+
+  (a==='delete'?'<p>삭제 후 되돌릴 수 없어요. 필요한 자료는 먼저 내보내세요.</p>':'<p>변경하면 모든 기기에서 로그아웃되고 기존 복구 코드도 만료돼요.</p>')+
   '<label>현재 비밀번호<input type="password" autocomplete="current-password" required name="password"></label>'+
   (a==='password'?'<label>새 비밀번호<input type="password" autocomplete="new-password" minlength="8" placeholder="8자 이상" maxlength="128" required name="newPassword"></label>':'')+
   btn('accountConfirm',a==='delete'?'영구 삭제':'변경하고 로그아웃','','primary'))
@@ -70,6 +87,11 @@ async function accountAction(op,data){
  try{
   const r=await send('/'+op,data)
   if(!r.ok&&r.status!==401)return alert((await r.json()).error)
+  if(r.ok&&op==='recovery'){
+   const {code}=await r.json()
+   modal('일회용 복구 코드','<p>이 창을 닫으면 다시 볼 수 없어요. 비밀번호 관리자에 따로 보관하고 다른 사람과 공유하지 마세요.</p><code style="display:block;overflow-wrap:anywhere;user-select:all;font-size:16px">'+esc(code)+'</code><p class="muted">로그인 화면의 ‘비밀번호를 잊으셨나요?’에서 사용하세요. 비밀번호가 바뀌면 이 코드는 만료돼요.</p>')
+   return
+  }
   loginScreen();location.replace('/')
  }catch{alert('연결을 확인하고 다시 시도하세요.')}
  finally{busy=false}

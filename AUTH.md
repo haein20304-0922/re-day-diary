@@ -10,6 +10,7 @@
 - 가입은 personal.js의 auth.onsubmit에서 POST /join으로 보냅니다. worker/index.js의 handle은 아이디를 소문자로 정규화하고 hash로 처리한 뒤 accounts에 저장합니다. UNIQUE 제약으로 중복을 막습니다.
 - 로그인은 동일한 폼에서 POST /login으로 요청합니다. 존재하지 않는 아이디와 비밀번호 불일치의 오류는 같습니다. 성공하면 32바이트 무작위 토큰을 Secure, HttpOnly, SameSite=Lax, Path=/ 쿠키로 전달합니다. 서버는 다이제스트만 저장하고 발급 후 8시간에 만료합니다. URL이나 로컬 저장소에 토큰을 쓰지 않습니다.
 - 로그아웃은 personal.js의 accountAction에서 POST /logout을 호출합니다. 서버의 sessions 행과 쿠키를 없앱니다. 비밀번호 변경 시 해당 계정의 모든 세션을 폐기합니다.
+- 설정에서 현재 비밀번호를 다시 확인한 후 POST /recovery로 16바이트 무작위 일회용 코드를 발급합니다. 서버는 SHA-256 해시만 저장합니다. POST /reset은 아이디와 코드가 일치하면 한 트랜잭션에서 비밀번호를 바꾸고 코드와 기존 세션을 폐기합니다. 재발급과 일반 비밀번호 변경도 이전 코드를 무효화합니다. 스키마 변경은 drizzle/0004_recovery.sql에 있습니다.
 - 조회는 app.js의 load → GET /api → worker/index.js의 handle입니다. 세션을 계정과 조인해 본인 문서만 가져옵니다. GET /api/plan/{id}는 entitled로 소유 문서를 확인합니다. POST /api도 mutate에서 본인 자료만 찾고 계정 ID, 세션, revision을 다시 대조한 뒤 업데이트합니다. 전체 목록과 내보내기도 동일하게 제한합니다. 각 계정의 diary 문서에 T06 관계를 유지합니다. 스키마는 drizzle/0003_accounts.sql에 있습니다.
 
 ## ④ 안 열리는 것을 확인한 기록
@@ -33,4 +34,4 @@
 AI는 인증 코드, 데이터 이전, 관찰 화면 및 격리 테스트를 구현했습니다. 사용자는 기존 re:day를 이어서 사용하고 미리 수정 가능한 예시를 요청했습니다. T06에서는 작은 설정 드롭다운 대신 가운데 설정창을 선택했고 이 구성을 유지했습니다.
 
 ## ⑥ 아직 못 막은 것
-로그인 시도 횟수 제한과 MFA가 없어 반복 추측이나 유출된 비밀번호 재사용에 취약합니다. PBKDF2 10만 회는 [OWASP 권장 설정](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)보다 낮습니다. 비밀번호 복구, 감사 로그와 삭제 후 백업 복원 기능도 없습니다. 별도의 전용 암호를 사용하고 민감한 자료를 입력하지 마세요. T06 파일은 공개 자료의 복사본으로 원래 작성자의 신원을 증명하지 않습니다. 로그아웃은 [세션 관리 지침](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)에 따라 서버 세션도 삭제합니다.
+로그인 시도 횟수 제한과 MFA가 없어 반복 추측이나 유출된 비밀번호 재사용에 취약합니다. PBKDF2 10만 회는 [OWASP 권장 설정](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)보다 낮습니다. 복구 코드를 분실했을 때의 대체 인증, 감사 로그와 삭제 후 백업 복원 기능도 없습니다. 별도의 전용 암호를 사용하고 민감한 자료를 입력하지 마세요. T06 파일은 공개 자료의 복사본으로 원래 작성자의 신원을 증명하지 않습니다. 로그아웃은 [세션 관리 지침](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)에 따라 서버 세션도 삭제합니다.

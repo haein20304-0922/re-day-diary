@@ -20,6 +20,28 @@ for(const login of ['a'.repeat(8),'a'.repeat(12)]){
  await call('/delete',{password:eight},cookie)
 }
 console.log('PASS ID 8-12, password 8 without symbols')
+{
+ const login='recover1',next=crypto.randomUUID()
+ await call('/join',{login,password},'',201)
+ const {cookie}=await call('/login',{login,password})
+ const other=(await call('/login',{login,password})).cookie
+ await call('/recovery',{password},'',401)
+ await call('/recovery',{password:next},cookie,400)
+ const issue=async()=>(await call('/recovery',{password},cookie)).data.code
+ const old=await issue(),code=await issue()
+ const reset={login,code,password:next}
+ await call('/reset',{...reset,code:old},'',400)
+ await call('/reset',{...reset,login:'recover2'},'',400)
+ await call('/reset',{...reset,password:short},'',400)
+ assert(!JSON.stringify((await call('/export.json',null,cookie)).data).includes('recovery'))
+ await call('/reset',reset)
+ await call('/reset',reset,'',400)
+ for(const token of [cookie,other])await call('/api',null,token,401)
+ await call('/login',{login,password},'',401)
+ const fresh=(await call('/login',{login,password:next})).cookie
+ await call('/delete',{password:next},fresh)
+ console.log('PASS recovery rotation, wrong account, single use, session revocation and new login')
+}
 const stats=[]
 for(const login of ['test_aaa','test_bbb']){
  await call('/join',{login,password},'',201)
@@ -64,7 +86,9 @@ await call('/api',{op:'done'},a.cookie,403,{origin:'https://different.invalid'})
 await call('/logout',{},a.cookie)
 await call('/api',null,a.cookie,401)
 await call('/password',{password,newPassword:short},b.cookie,400)
+const expiredCode=(await call('/recovery',{password},b.cookie)).data.code
 await call('/password',{password,newPassword:eight},b.cookie)
+await call('/reset',{login:b.login,code:expiredCode,password},'',400)
 await call('/api',null,b.cookie,401)
 console.log('PASS anonymous 401, wrong origin 403, logout and password change revoke session 401')
 const realNow=Date.now
