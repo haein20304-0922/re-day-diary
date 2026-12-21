@@ -1,80 +1,101 @@
-import {DatabaseSync} from 'node:sqlite'
-import {readFileSync} from 'node:fs'
+import {setup} from './local.mjs'
+import api from './worker/index.js'
 import assert from 'node:assert/strict'
-import worker from './worker/index.js'
-const db=new DatabaseSync(':memory:')
-for(const f of ['0000_diary','0001_planner','0002_goal_checks'])db.exec(readFileSync('drizzle/'+f+'.sql','utf8'))
-const DB={prepare:q=>({q,bind:(...args)=>({q,args,first:()=>db.prepare(q).get(...args)})}),batch:ops=>ops.map(({q,args=[]})=>({results:db.prepare(q).all(...args)}))}
-const post=async obj=>{
- const r=await worker.fetch(new Request('https://test.local/api',{method:'POST',headers:{'content-type':'application/json',origin:'https://test.local'},body:JSON.stringify(obj)}),{DB})
- assert.equal(r.status,200)
+import {readFileSync} from 'node:fs'
+const {DB,db}=setup()
+const password=crypto.randomUUID(),url='https://test.local'
+async function call(path,body,token='',status=200,extra={}){
+ const r=await api.fetch(new Request(url+path,{method:body?'POST':'GET',headers:{origin:url,'Content-Type':'application/json',cookie:token,...extra},body:body?JSON.stringify(body):undefined}),{DB})
+ const raw=await r.text()
+ assert(!raw.includes(password))
+ assert.equal(r.status,status,path+' '+body?.op+' '+r.status)
+ return {data:JSON.parse(raw),cookie:r.headers.get('set-cookie')?.split(';')[0]}
 }
-const read=async (p='/api')=>(await worker.fetch(new Request('https://test.local'+p),{DB})).json()
-const uid=()=>crypto.randomUUID()
-const planId=uid(),taskId=uid()
-const attack='<script>alert(1)</script>'
-const p={op:'plan',create:true,id:planId,title:attack,start:'2026-01-01',end:'2026-01-02',priority:1,success:'test',minutes:120,improvement:''}
-await post(p)
-for(let i=0;i<2;i++)await post({op:'goal',planId,value:true})
-const checked=await read()
-assert.equal(checked.goal_checks.length,1)
-assert.equal(checked.tasks.length+checked.logs.length+checked.completions.length,0)
-assert.deepEqual(checked.goal_checks,(await read('/export.json')).goal_checks)
-await post({op:'goal',planId,value:false})
-assert.equal((await read()).goal_checks.length,0)
-console.log('PASS: independent goal check, duplicate, export and undo')
-await post({...p,title:'changed',create:false})
-const task={op:'task',id:taskId,create:true,title:attack,due:p.end,priority:2,tag:'study',minutes:30,planId}
-await post(task)
-for(let i=0;i<2;i++)await post({op:'log',taskId,id:uid(),start:p.start+'T09:00',end:p.start+'T09:15',minutes:10,reason:attack})
-for(let i=0;i<2;i++)await post({op:'done',taskId,value:true})
-await post({op:'review',planId,note:attack,next:'next'})
-const data=await read()
-assert.equal(data.versions[0].title,attack)
-assert.equal(data.versions[1].title,'changed')
-assert.equal(data.tasks[0].minutes,30)
-assert.equal(data.completions.length,1)
-assert.equal(data.logs.length,2)
-assert.deepEqual(data,await read('/export.json'))
-const js=readFileSync('app.js','utf8').split("$('edit').onsubmit=")[0]
-const renderTest=new Function('data','assert',js+`
-db=data;tasks=data.tasks;plan=db.versions[1];review=db.reviews[0]
-assert(summary(plan,true).includes('data-goal='))
-assert(!summary(plan).includes('data-goal='))
-const h=report()+reviewCard()+summary(plan)
-assert(!h.includes('<script>'))
-assert(h.includes('&lt;script&gt;'))
-assert(h.includes('막힘<b>1개'))
-assert(h.includes('지연<b>0개'))
-assert(h.includes('차이<b>-10분'))
-assert(h.includes('완료<b>1개'))
-`)
-renderTest(data,assert)
-await post({op:'done',taskId,value:false})
-assert.equal((await read()).completions.length,0)
-await post({...task,create:false,title:'updated'})
-assert.equal((await read()).tasks[0].title,'updated')
-await post({op:'remove',table:'tasks',id:taskId})
-assert.equal((await read()).tasks[0].deleted,1)
-console.log('PASS: history, tasks, logs, double completion, undo, export, report, XSS escaping')
-const ids=Array.from({length:5},uid)
-for(const [i,id] of ids.entries())await post({...task,id,title:'item'+i,due:i<2?'2001-01-01':'2099-01-02',priority:i%3+1})
-for(const id of ids.slice(0,3))await post({op:'log',id:uid(),taskId:id,start:p.start+'T10:00',end:p.start+'T10:15',minutes:15,reason:id===ids[0]?'delay':''})
-await post({op:'done',taskId:ids[0],value:true})
-await post({...p,id:uid(),improvement:'next',title:'next plan'})
-const refreshed=await read()
-assert.deepEqual(refreshed,await read('/export.json'))
-assert.equal(refreshed.versions.at(-1).improvement,refreshed.reviews[0].next)
-new Function('data','assert',js+`
-db=data;tasks=db.tasks.filter(t=>!t.deleted);plan=db.versions[1];review=db.reviews[0]
-const h=report()
-for(const s of ['계획<b>5개','완료<b>1개','지연<b>1개','막힘<b>1개','예상<b>150분','실제<b>45분','차이<b>-105분','달성률<b>20%'])assert(h.includes(s),s)
-metric='지연';assert(report().includes('item1')&&!report().includes('item0'))
-metric='실제';assert(report().includes('item2')&&!report().includes('item3'))
-from='2099-02-01';assert(report().includes('차이<b>0분'))
-const result={};const document={getElementById:()=>result}
-keyword='item3';list();assert(result.innerHTML.includes('item3')&&!result.innerHTML.includes('item1'))
-keyword='';statusFilter='완료';list();assert(result.innerHTML.includes('item0')&&!result.innerHTML.includes('item1'))
-statusFilter='';sort='priority';list();assert(result.innerHTML.indexOf('item3')<result.innerHTML.indexOf('item2'))
-`)(refreshed,assert)
-console.log('PASS: 5 tasks, 3 logs, date range, overdue, evidence, next plan, filtering and sorting')
+const stats=[]
+for(const login of ['test_a','test_b']){
+ await call('/join',{login,password},'',201)
+ await call('/join',{login,password},'',409)
+ const {cookie}=await call('/login',{login,password})
+ const id=crypto.randomUUID()
+ await call('/api',{op:'plan',id,title:login,start:'2026-12-21',end:'2026-12-25',minutes:10,success:'test',priority:1,create:true,improvement:''},cookie)
+ const taskId=crypto.randomUUID()
+ await call('/api',{op:'task',id:taskId,planId:id,create:true,title:'test',priority:2,minutes:10,due:'2026-12-22',tag:'test'},cookie)
+ for(let i=0;i<2;i++)await call('/api',{op:'done',taskId,value:true},cookie)
+ stats.push({login,cookie,id})
+}
+const hashes=db.prepare('SELECT verifier FROM accounts').all()
+assert.notEqual(hashes[0].verifier,hashes[1].verifier)
+console.log('Disposable account A verifier',hashes[0].verifier)
+console.log('PASS same password, distinct stored hashes, duplicate join 409')
+const bad=await call('/login',{login:'test_a',password:crypto.randomUUID()},'',401)
+assert.deepEqual(bad.data,(await call('/login',{login:'absent',password},'',401)).data)
+for(const [me,other] of [stats,stats.slice().reverse()]){
+ const read=async who=>(await call('/api',null,who.cookie)).data
+ const before=await read(other)
+ const self=await read(me)
+ assert.equal(self.completions.length,1)
+ assert.equal(self.plans.length,1)
+ assert(!JSON.stringify(self).includes(other.id))
+ await call('/api/plan/'+me.id,null,me.cookie)
+ await call('/api/plan/'+other.id,null,me.cookie,404)
+ const edit={op:'plan',id:me.id,title:me.login,start:'2026-12-21',end:'2026-12-25',minutes:10,success:'test',priority:1,improvement:''}
+ await call('/api',{...edit,id:other.id},me.cookie,404)
+ await call('/api',{op:'remove',table:'plans',id:other.id},me.cookie,404)
+ assert.deepEqual(await read(other),before)
+ assert.deepEqual((await call('/api?owner='+other.login,null,me.cookie,200,{'X-User-Id':other.login})).data,self)
+ await call('/api',{...edit,owner:other.login},me.cookie)
+ assert.deepEqual(await read(other),before)
+ console.log(me.login,'PASS own GET 200, cross GET/edit/delete 404, query/header/body ignored, other unchanged, duplicate done counted once')
+}
+const [a,b]=stats
+await call('/api',null,'',401)
+await call('/export.json',null,'',401)
+await call('/api/plan/'+a.id,null,'',401)
+await call('/api',{op:'done'},a.cookie,403,{origin:'https://different.invalid'})
+await call('/logout',{},a.cookie)
+await call('/api',null,a.cookie,401)
+await call('/password',{password,newPassword:crypto.randomUUID()},b.cookie)
+await call('/api',null,b.cookie,401)
+console.log('PASS anonymous 401, wrong origin 403, logout and password change revoke session 401')
+const realNow=Date.now
+let day=0
+Date.now=()=>Date.parse('2026-12-21T03:00:00Z')+day*86400000
+const sign=async()=>(await call('/login',{login:a.login,password})).cookie
+let c=await sign()
+if(process.argv[2]){
+ const data=JSON.parse(readFileSync(process.argv[2]))
+ await call('/api',{op:'import',data},c)
+ const copy=(await call('/api',null,c)).data
+ assert.equal(copy.logs.length,data.logs.length)
+ assert.equal(copy.versions.length,data.versions.length+2)
+ await call('/api',{op:'import',data},c,400)
+ console.log('PASS local T06 import',copy.imported.plans,copy.imported.tasks,copy.imported.logs,'second import blocked')
+}
+const form={question:'test',metric:'water',unit:'mL',rule:'old',newRule:'new',why:'test',values:[1000,1500,1700,2000,2000]}
+await call('/api',{op:'draft',...form},c)
+assert.equal((await call('/api',null,c)).data.study,null)
+const entry={op:'record',...form,note:'',value:1000}
+await call('/api',entry,c)
+await call('/api',entry,c,400)
+await call('/api',{...entry,replace:'2026-12-21'},c)
+await call('/api',{...form,op:'change'},c,400)
+for(day=1;day<5;day++){
+ await call('/api',null,c,401)
+ c=await sign()
+ if(day===2){
+  await call('/api',entry,c,400)
+  await call('/api',{...form,op:'change'},c)
+  await call('/api',{...form,op:'change'},c,400)
+ }
+ await call('/api',{...entry,value:form.values[day]},c)
+}
+day=4
+const out=(await call('/export.json',null,c)).data
+assert.equal(new Set(out.study.rows.map(x=>x.day)).size,5)
+assert.equal(out.study.rows.reduce((n,x)=>n+x.value,0),8200)
+assert.deepEqual(out.study.change.days,['2026-12-21','2026-12-22'])
+await call('/delete',{password},c)
+await call('/api',null,c,401)
+assert.equal(db.prepare('SELECT count(*) n FROM accounts').get().n,1)
+Date.now=realNow
+console.log('PASS isolated simulated days, draft excluded, rule change, expiry, export, deletion')

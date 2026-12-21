@@ -25,6 +25,7 @@ let page='front',picked=today()
 const route=()=>page==='front'?location.pathname:'#'+(page==='archive'?'archive/'+picked+(plan?'/'+plan.planId:''):page+(plan?'/'+plan.planId:''))
 function navigate(dest,id=plan?.planId,push=true){
  if(!db)return
+ if(dest==='front')dest='home'
  page=dest==='stats'?'archive':dest;stats=page==='archive';reset()
  select(id,push)
  if(dest==='stats')focusReport();else window.scrollTo(0,0)
@@ -34,8 +35,8 @@ function restore(reload=false){
  if(part==='archive'&&/^\d{4}-\d\d-\d\d$/.test(id)&&Number.isFinite(Date.parse(id)))picked=id
  const legacy=plans.some(p=>p.planId===part)
  const selected=legacy?part:part==='archive'?archivePlan:id
- const destination=legacy?'home':['home','stats','archive'].includes(part)?part:'front'
- navigate(reload?'front':destination,selected||window.history.state?.planId,false)
+ const destination=legacy?'home':['home','stats','archive','observe'].includes(part)?part:'home'
+ navigate(destination,selected||window.history.state?.planId,false)
 }
 const pad=n=>String(n).padStart(2,'0')
 function shiftMonth(step){
@@ -97,6 +98,7 @@ function select(id,push=false){
 }
 async function load(id,initial=false){
  const response=await fetch('/api',{cache:'no-store'})
+ if(response.status===401)return loginScreen()
  if(!response.ok)throw Error()
  db=await response.json()
  plans=db.plans.filter(p=>!p.deleted).map(p=>versions(p.id).at(-1))
@@ -112,10 +114,11 @@ async function write(b){
  $('edit').inert=true;$('content').inert=true;$('shelf').inert=true
  try{
  const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
- if(!r.ok)throw Error()
+ if(r.status===401)return loginScreen()
+ if(!r.ok)return alert((await r.json()).error)
  $('modal').close()
  $('message').textContent=''
- if(b.op==='plan'||b.op==='task'){reset();stats=false;page='home'}
+ if(b.op==='plan'||b.op==='task'||b.op==='import'){reset();stats=false;page='home'}
  try{await load(b.op==='plan'?b.id:plan?.planId)}catch{failure()}
  }catch{alert('저장하지 못했어요. 날짜와 입력값, 인터넷 연결을 확인해 주세요.')}
  finally{busy=false;$('edit').inert=false;$('content').inert=false;$('shelf').inert=false}
@@ -147,11 +150,13 @@ function report(expanded=true){
 function render(){
  document.documentElement.classList.toggle('start',page==='front')
  $('landing').hidden=page!=='front'
- $('inside').hidden=page==='front'||page==='archive'
+ $('inside').hidden=page!=='home'
+ $('study').hidden=page!=='observe'
  $('shelf').hidden=page!=='archive'
- for(const id of ['home','archive'])$(id).className=id===page?'on':''
+ for(const id of ['home','archive','observe'])$(id).className=id===page?'on':''
  if(page!=='archive')$('shelf').replaceChildren()
  if(page!=='home')$('content').replaceChildren()
+ if(page==='observe')return showStudy()
  if(page==='front')return
  if(page==='archive')return calendar()
  const day=today()
@@ -208,7 +213,7 @@ function action(a,id){
  if(busy)return
  $('message').textContent=''
  if(a==='close')return $('modal').close()
- if(a==='settings')return modal('설정','<div class="settingsList"><a href="/export.json" download>전체 데이터 내보내기<span>JSON</span></a><a href="/source.zip" download>소스 다운로드<span>ZIP</span></a></div><p class="muted">전체 데이터에는 공개 기록과 삭제로 숨긴 계획 및 할 일이 포함돼요.</p>')
+ if(personalAction(a))return
  if(a==='reload')return location.reload()
  if(['front','home','archive','stats'].includes(a))return navigate(a)
  if(a==='openPlan')return navigate('home',id)
@@ -252,8 +257,8 @@ document.addEventListener('click',e=>{
   card.scrollIntoView({block:'start'})
   return
  }
- if(b&&e.detail<2)action(b.dataset.action||b.id,b.dataset.id)
+ if(b&&e.detail<2&&(!b.form||b.type!=='submit')&&db)action(b.dataset.action||b.id,b.dataset.id)
 })
 $('plans').onchange=e=>{reset();select(e.target.value)}
 window.addEventListener('popstate',()=>{if(db){$('modal').close();restore()}})
-load(null,true).catch(failure)
+

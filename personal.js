@@ -1,0 +1,149 @@
+let joining=false,practice=false
+const auth=$('auth')
+const send=async(path,b)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
+function loginScreen(){
+ db=plan=review=pending=null;plans=[];tasks=[];reset();page='front';practice=false
+ $('modal').close()
+ for(const id of ['edit','study','shelf','content','plans','message'])$(id).replaceChildren()
+ $('study').hidden=$('shelf').hidden=$('inside').hidden=true
+ $('landing').hidden=false;document.documentElement.classList.add('start')
+ auth.reset()
+}
+function loginMode(signup){
+ joining=signup
+ $('enter').textContent=joining?'가입하고 로그인':'로그인'
+ $('switchAuth').textContent=joining?'로그인으로 돌아가기':'회원가입'
+ auth.elements.password.autocomplete=joining?'new-password':'current-password'
+ auth.elements.password.value=''
+ $('feedback').textContent=joining?'이 다이어리 전용 비밀번호를 사용하세요.':''
+}
+$('switchAuth').onclick=()=>loginMode(!joining)
+auth.onsubmit=async e=>{
+ e.preventDefault()
+ if(busy)return
+ busy=true;auth.inert=true
+ const data=Object.fromEntries(new FormData(auth))
+ try{
+  if(joining){
+   const created=await send('/join',data)
+   if(!created.ok)throw Error((await created.json()).error)
+   loginMode(false)
+  }
+  const r=await send('/login',data)
+  if(!r.ok)throw Error((await r.json()).error)
+  auth.reset();$('feedback').textContent=''
+  await load(null,true)
+  if(!db)throw Error('쿠키를 허용하고 다시 로그인해 주세요.')
+ }catch(err){$('feedback').textContent=err.message}
+ finally{busy=false;auth.inert=false}
+}
+function personalAction(a){
+ if(a==='observe'){navigate('observe');return true}
+ if(a==='settings'){
+  modal('설정','<p>'+esc(db.login)+' 님</p><div class="settingsList"><a href="/export.json" download>내 데이터 내보내기<span>JSON</span></a>'+
+  (db.imported?'<p>6번 이전 완료 · 계획 '+db.imported.plans+'개 · 실행 '+db.imported.logs+'건</p>':btn('importFile','6번 기록 가져오기 · JSON'))+
+  btn('password','비밀번호 변경')+btn('logout','로그아웃')+btn('delete','계정 삭제')+'</div><p class="muted">계정을 삭제하면 이 계정의 기록과 관찰, 연습값이 모두 삭제됩니다. 6번 사이트에 공개된 원본은 그대로 남습니다.</p>')
+  return true
+ }
+ if(a==='importFile'){$('transfer').click();return true}
+ if(a==='logout'){accountAction(a,{});return true}
+ if(a==='password'||a==='delete'){
+  modal(a==='delete'?'계정과 모든 기록 삭제':'비밀번호 변경',
+  (a==='delete'?'<p>삭제 후 되돌릴 수 없어요. 필요한 자료는 먼저 내보내세요.</p>':'<p>변경하면 모든 기기에서 로그아웃돼요.</p>')+
+  '<label>현재 비밀번호<input type="password" autocomplete="current-password" required name="password"></label>'+
+  (a==='password'?'<label>새 비밀번호<input type="password" autocomplete="new-password" minlength="12" maxlength="128" required name="newPassword"></label>':'')+
+  btn('accountConfirm',a==='delete'?'영구 삭제':'변경하고 로그아웃','','primary'))
+  $('edit').dataset.operation=a;return true
+ }
+ if(a==='accountConfirm'){
+  if($('edit').reportValidity())accountAction($('edit').dataset.operation,Object.fromEntries(new FormData($('edit'))))
+  return true
+ }
+ return false
+}
+async function accountAction(op,data){
+ if(busy)return
+ busy=true
+ try{
+  const r=await send('/'+op,data)
+  if(!r.ok&&r.status!==401)return alert((await r.json()).error)
+  loginScreen();location.replace('/')
+ }catch{alert('연결을 확인하고 다시 시도하세요.')}
+ finally{busy=false}
+}
+$('modal').addEventListener('close',()=>{if(!$('modal').open)$('edit').replaceChildren()})
+$('transfer').onchange=async e=>{
+ const file=e.target.files[0];e.target.value=''
+ if(!file)return
+ try{
+  if(file.size>350000)throw Error()
+  const data=JSON.parse(await file.text())
+  if(confirm('내 계정에 계획 '+data.plans.length+'개와 할 일 '+data.tasks.length+'개를 복사할까요? 계정당 한 번만 가능해요.'))await write({op:'import',data})
+ }catch{alert('6번 사이트에서 내보낸 JSON 파일을 확인해 주세요.')}
+}
+const example={question:'책상 위에 물병을 두면 하루에 마시는 물의 양이 늘어날까?',metric:'하루에 마신 물의 총량',unit:'mL',rule:'평소처럼 물을 마신다.',newRule:'책상 위에 물병을 두고 마신다.',why:'물병이 눈에 보이면 물 마시는 일을 덜 잊을 것 같다.',values:[1000,1500,1700,2000,2000]}
+const policy='서울 기준 하루 총량을 정수로 기록해요. 누락일은 제외하고 같은 날 수정하면 이전 값을 대체해요. 0~1,000,000 밖의 값은 거절하고 범위 안의 특이값은 그대로 포함해요. 평균은 소수 둘째 자리까지 반올림하며 한 주는 월요일에 시작해요.'
+const field=(key,label,val='',max=120)=>['question','why','newRule','rule'].includes(key)?'<label>'+label+'<textarea rows="2" required maxlength="'+max+'" name="'+key+'">'+esc(val)+'</textarea></label>':'<label>'+label+'<input required maxlength="'+max+'" name="'+key+'" value="'+esc(val)+'"></label>'
+const numberField=(key,label,val)=>'<label>'+label+'<input type="number" required min="0" max="1000000" step="1" name="'+key+'" value="'+(val??'')+'"></label>'
+function rulesForm(d){
+ return field('question','관찰 질문',d.question)+'<div class="pair">'+field('metric','하루에 관찰할 지표',d.metric)+field('unit','단위',d.unit,12)+'</div>'+field('rule','처음 계획 규칙',d.rule)
+}
+const changeForm=d=>field('newRule','바꿀 규칙 한 가지',d.newRule)+field('why','변경 이유',d.why,300)
+function numbers(values,unit){
+ const u=esc(unit),total=v=>v.reduce((a,b)=>a+b,0)
+ const part=(label,v)=>'<div><small>'+label+'</small><b>'+(v.length?total(v).toLocaleString('ko-KR')+' '+u:'—')+'</b><span>평균 '+(v.length?(total(v)/v.length).toFixed(2)+' '+u:'—')+'</span></div>'
+ return '<div class="totals">'+part('전체 합계',values)+part('변경 전',values.slice(0,2))+part('변경 후',values.slice(2))+'</div>'
+}
+function showStudy(){
+ const s=db.study,d=db.draft||example,rows=s?.rows||[],n=rows.length,t=db.serverDay
+ const last=rows.at(-1),same=last?.day===t
+ let body='',statsHtml='',submit='',op=''
+ const head='<div class="row"><h1>5일 관찰</h1>'+btn('practice',practice?'내 관찰로 돌아가기':'예시 5일 편집')+'</div>'
+ if(practice){
+  body='<small>연습용 · 실제 기록에 포함되지 않아요</small><h2>5일 미리보기</h2>'+rulesForm(d)+
+   '<div class="five">'+d.values.map((v,i)=>numberField('v'+i,(i+1)+'일차',v)).join('')+'</div>'+changeForm(d)
+  statsHtml=numbers(d.values,d.unit);submit='예시 저장';op='draft'
+ }else{
+  const changed=s?.change
+  const values=rows.map(x=>x.value)
+  statsHtml='<small>나의 관찰 · '+n+' / 5일</small><h2>'+esc(s?.metric||d.metric)+'</h2>'+numbers(values,s?.unit||d.unit)+
+   rows.map((r,i)=>'<div class="record"><b>'+(i+1)+'일차 · '+r.day+'</b><span>'+r.value+' '+esc(s.unit)+'</span><p>'+esc(r.note)+'</p></div>'+
+    (i===1&&changed?'<div class="carry">규칙 변경 · '+clock(changed.at)+' (서울)<br>'+esc(changed.newRule)+'<br>이유 · '+esc(changed.why)+'<br>근거 · '+changed.days.join(' / ')+'</div>':'')).join('')
+  body='<small>'+t+' · 서울</small>'
+  if(s)body+='<h2>'+esc(s.question)+'</h2><p>처음 규칙 · '+esc(s.rule)+'</p>'+(changed?'<p>새 규칙 · '+esc(changed.newRule)+'</p>':'')
+  if(n===2&&!changed){
+   body+='<h3>3일차 전에 규칙 하나 바꾸기</h3><p>1·2일차 기록을 확인하고 한 번만 변경해 주세요. 질문, 지표와 단위는 유지됩니다.</p>'+changeForm({newRule:'',why:''})
+   submit='규칙 변경 확정';op='change'
+  }else if(n===5&&!same)body+='<h3>5일 기록을 모두 남겼어요.</h3>'
+  else{
+   if(!s)body+='<h2>1일차 관찰 시작</h2><p>첫 기록을 저장하면 질문과 지표, 단위가 고정돼요.</p>'+rulesForm(d)
+   if(same)body+='<p>오늘 기록을 수정할 수 있어요.'+(n<5?' 다음 일차는 서울 기준 날짜가 바뀌면 열려요.':' 5일 기록을 모두 남겼어요.')+'</p>'
+   body+=numberField('value',(same?n:n+1)+'일차 · 오늘의 합계',same?last.value:null)+
+    '<label>한 줄 회고 (선택)<textarea maxlength="500" name="note">'+esc(same?last.note:'')+'</textarea></label>'
+   if(!same&&(!s||s.metric===d.metric&&s.unit===d.unit))body+=btn('copyDraft','예시값 불러오기')+'<p class="muted">예시값은 직접 관찰한 수치로 고쳐 주세요.</p>'
+   submit=same?'오늘 기록 수정':'오늘 기록 저장';op='record'
+  }
+ }
+ $('study').innerHTML=head+'<div class="studyGrid"><article><form id="daily">'+body+(submit?'<button class="primary" type="submit">'+submit+'</button>':'')+'</form></article><article>'+statsHtml+'<p class="muted">'+policy+'</p></article></div>'
+ $('study').querySelector('[data-action="practice"]').onclick=()=>{practice=!practice;showStudy()}
+ const copy=$('study').querySelector('[data-action="copyDraft"]')
+ if(copy)copy.onclick=()=>{$('daily').elements.value.value=d.values[n];$('daily').elements.value.focus()}
+ $('daily').onsubmit=e=>{
+  e.preventDefault();if(!op)return
+  const b={op,...Object.fromEntries(new FormData(e.target))}
+  if(op==='draft')b.values=Array.from({length:5},(_,i)=>Number(b['v'+i]))
+  if(op==='record'){
+   b.day=t;b.value=Number(b.value);if(same)b.replace=t
+   if(!confirm('오늘 직접 관찰한 값 '+b.value+'을 저장할까요?'))return
+  }
+  if(op==='change'&&!confirm('규칙을 바꾸면 다시 변경할 수 없어요. 확정할까요?'))return
+  write(b)
+ }
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+document.addEventListener('visibilitychange',async()=>{
+ if(document.hidden||!db)return
+ try{const r=await fetch('/api');if(r.status===401)return loginScreen()
+ if(r.ok){const fresh=await r.json();if(fresh.login!==db.login||fresh.serverDay!==db.serverDay)location.reload()}}catch{}
+})
+load(null,true).catch(failure)

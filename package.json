@@ -1,1 +1,10 @@
-{"name":"re-day","type":"module","private":true,"scripts":{"build":"node scripts/build.mjs"}}
+{
+  "name": "re-day-07",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node tests.mjs",
+    "dev": "node scripts/build.mjs && node local.mjs --preview"
+  }
+}
