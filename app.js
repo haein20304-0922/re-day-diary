@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id)
+const planPicker=$('plans')
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const seoul=(time=Date.now())=>new Date(time+32400000).toISOString().slice(0,16)
 const today=()=>seoul().slice(0,10)
@@ -71,7 +72,7 @@ function calendar(){
  const d=month+'-'+pad(i)
  dates+=btn('pick',i,d,(d===picked?'chosen ':'')+(d===today()?'now ':'')+(entries.some(e=>e.dates.has(d))?'dot':''))
  }
- $('shelf').innerHTML='<div class="row"><h1>내 기록</h1>'+btn('new','＋ 새 계획','','primary')+'</div><div class="shelves"><article><div class="row">'+btn('pick','이전 달',shiftMonth(-1))+'<h2>'+first.getUTCFullYear()+'년 '+(first.getUTCMonth()+1)+'월</h2>'+btn('pick','다음 달',shiftMonth(1))+'</div><div class="month">'+[...'일월화수목금토'].map(v=>'<span>'+v+'</span>').join('')+dates+'</div><div class="row"><span class="muted">• 계획 시작 · 달성 · 마감 · 실행 · 회고</span>'+btn('pick','오늘',today(),'on')+'</div></article><article><small>daily log</small><h2>'+Number(picked.slice(5,7))+'월 '+Number(picked.slice(8))+'일의 기록</h2>'+(cards(entries.filter(relevant),true)||'<p>이날에 해당하는 계획이 없어요.</p>'+btn('new','이 날짜로 계획 세우기','','primary'))+'</article></div><div id="summaryArea" tabindex="-1"></div><article class="all"><h2>모든 계획</h2>'+(cards(entries,false)||'<p>아직 등록한 계획이 없어요.</p>')+'</article>'
+ $('shelf').innerHTML='<div class="row"><h1 class="catTitle">내 기록'+diaryCat('book')+'</h1>'+btn('new','＋ 새 계획','','primary')+'</div><div class="shelves"><article><div class="row">'+btn('pick','이전 달',shiftMonth(-1))+'<h2>'+first.getUTCFullYear()+'년 '+(first.getUTCMonth()+1)+'월</h2>'+btn('pick','다음 달',shiftMonth(1))+'</div><div class="month">'+[...'일월화수목금토'].map(v=>'<span>'+v+'</span>').join('')+dates+'</div><div class="row"><span class="muted">• 계획 시작 · 달성 · 마감 · 실행 · 회고</span>'+btn('pick','오늘',today(),'on')+'</div></article><article><small>daily log</small><h2>'+Number(picked.slice(5,7))+'월 '+Number(picked.slice(8))+'일의 기록</h2>'+(cards(entries.filter(relevant),true)||'<p>이날에 해당하는 계획이 없어요.</p>'+btn('new','이 날짜로 계획 세우기','','primary'))+'</article></div><div id="summaryArea" tabindex="-1"></div><article class="all"><h2>모든 계획</h2>'+(cards(entries,false)||'<p>아직 등록한 계획이 없어요.</p>')+'</article>'
  renderSummary()
 }
 function renderSummary(){
@@ -163,16 +164,17 @@ function render(){
  $('heading').dateTime=day
  $('heading').textContent=day.replaceAll('-','.')
  $('weekday').textContent='일월화수목금토'[new Date(day).getUTCDay()]+'요일'
- $('selector').hidden=$('planActions').hidden=!plan
- $('plans').innerHTML=plans.length?options(plans.map(p=>[p.planId,p.title]),plan.planId):'<option>등록된 계획 없음</option>'
+ $('park').append(planPicker)
+ planPicker.innerHTML=plans.length?options(plans.map(p=>[p.planId,p.title]),plan.planId):'<option>등록된 계획 없음</option>'
  $('content').classList.toggle('singleGoal',!!plan&&!tasks.length)
  if(!plan){
  $('content').innerHTML='<article class="wide empty"><small>plan : do : see</small><h2>오늘은 무엇을 해볼까요?</h2><p>계획과 실제로 쓴 시간을 기록하고 하루를 돌아보세요.</p>'+btn('new','＋ 첫 계획 세우기','','primary')+'</article>';return
  }
- const panel='<article><h2><small>PLAN</small>'+esc(plan.title)+'</h2>'+summary(plan,true)+'<div class="compact">'+btn('plan','계획 수정')+btn('history','수정 이력')+btn('delPlan','삭제')+'</div></article>'
+ const panel='<article class="planSheet"><div class="planHead"><h2><small>PLAN</small><span id="choosePlan">'+esc(plan.title)+'</span></h2>'+btn('new','＋ 새 계획','','addPlan')+'</div>'+summary(plan,true)+'<div class="compact">'+btn('plan','계획 수정')+btn('history','수정 이력')+btn('delPlan','삭제')+'</div></article>'
  const doneCount=tasks.filter(done).length
  const jumps='<nav class="stepLinks" aria-label="다이어리 단계">'+['PLAN','DO','SEE'].map((label,i)=>btn('step',label,String(i))).join('')+'</nav>'
  $('content').innerHTML=jumps+panel+'<article><div class="row"><h2><small>DO</small>할 일과 실행</h2>'+btn('task','＋ 할 일 추가','','primary')+'</div><p class="muted">'+doneCount+' / '+tasks.length+'개 완료 · 실행 기록 '+tasks.flatMap(logs).length+'건</p><div class="bar"><div style="width:'+(100*doneCount/(tasks.length||1))+'%"></div></div><div class="filters"><input id="query" type="search" aria-label="할 일과 태그 검색" placeholder="할 일 · 태그 검색" value="'+esc(keyword)+'"><select aria-label="상태" id="filter">'+options([['','전체 상태'],...['진행 중','완료','지연','막힘'].map(k=>[k,k])],statusFilter)+'</select><select aria-label="정렬" id="sort">'+options([['due','마감 빠른 순'],['priority','우선순위 높은 순'],['minutes','예상 시간 긴 순']],sort)+'</select></div><div id="list"></div></article>'+reviewCard()
+ $('choosePlan').append(planPicker)
  list();$('query').oninput=e=>{keyword=e.target.value;list()}
  $('filter').onchange=e=>{statusFilter=e.target.value;list()}
  $('sort').onchange=e=>{sort=e.target.value;list()}
@@ -259,6 +261,6 @@ document.addEventListener('click',e=>{
  }
  if(b&&e.detail<2&&(!b.form||b.type!=='submit')&&db)action(b.dataset.action||b.id,b.dataset.id)
 })
-$('plans').onchange=e=>{reset();select(e.target.value)}
+planPicker.onchange=e=>{reset();select(e.target.value)}
 window.addEventListener('popstate',()=>{if(db){$('modal').close();restore()}})
 

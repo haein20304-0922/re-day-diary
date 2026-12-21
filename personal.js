@@ -4,7 +4,8 @@ const send=async(path,b)=>fetch(path,{method:'POST',headers:{'Content-Type':'app
 function loginScreen(){
  db=plan=review=pending=null;plans=[];tasks=[];reset();page='front';practice=false
  $('modal').close()
- for(const id of ['edit','study','shelf','content','plans','message'])$(id).replaceChildren()
+ planPicker.replaceChildren()
+ for(const id of ['edit','study','shelf','content','message'])$(id).replaceChildren()
  $('study').hidden=$('shelf').hidden=$('inside').hidden=true
  $('landing').hidden=false;document.documentElement.classList.add('start')
  auth.reset()
@@ -114,16 +115,59 @@ function rulesForm(d){
  return field('question','관찰 질문',d.question)+'<div class="pair">'+field('metric','하루에 관찰할 지표',d.metric)+field('unit','단위',d.unit,12)+'</div>'+field('rule','처음 계획 규칙',d.rule)
 }
 const changeForm=d=>field('newRule','바꿀 규칙 한 가지',d.newRule)+field('why','변경 이유',d.why,300)
+function diaryCat(kind){
+ const colors={_:'#969e98','#':'#434748',G:'#bfc5c2',W:'#fffefa',S:kind==='book'?'#73927e':'#41664e',x:'#777f7c',X:'#535957'}
+ const width=kind==='book'?38:44
+ const pixels=new Map()
+ function draw(x,y,rows){rows.forEach((row,j)=>[...row].forEach((c,i)=>{if(colors[c])pixels.set((j+y)*width+x+i,c)}))}
+ const face=["..##.........##..","..#G#.......#G#..","..#GG#######GG#..",".#GGGGGGGGGGGGG#.",".#GGGGGGGWGGGGG##","#GGGGGGWWWWWGGGG#","#GG##GWWWWWWG##G#","#GWWWWWW#WWWWWXW#","#GWWWWW#G#WWWWWW#","G#WWWWWWWWWWWWX#G"]
+ const book=kind==='book'
+ draw(3,19,['_'.repeat(33)])
+ draw(1,11,['.####','#GGGG#','#GG#GG#','.##.#G#','....#GG######','.....#GGGGGGG#','......#######'])
+ draw(9,10,['..#############','. #GGGGGGGGGGGGG#','#GGGGGWWWWWGGGGG#','#G#GGWWWWWWWGG#G#','#G#GGWWWWWWWGG#G#','#GGGGWWWWWWWGGGG#','#GGGGWWWWWWWGGGG#','. #GGGWWWWWWWGGG#','..#xxxx#####xxxx#'])
+ draw(9,book?3:1,face)
+ if(!book)draw(12,7,['.#........#.','.#........#.'])
+ if(book){
+ draw(7,12,['.########...########.','.#WWWWWWW###WWWWWWW#.','#S#WWWWWWW#WWWWWWW#S#','#SS####WWW#WWW####SS#','#SSSSSS###S###SSSSSS#','#SSSSSSSSS#SSSSSSSSS#','.###################.'])
+ draw(7,15,['.xxx','xWWWx','.xxx'])
+ draw(23,15,['.xxx','xWWWx','.xxx'])
+ }else{
+ draw(27,3,[
+  '...##.....##...',
+  '.#############.',
+  '#SS##SSSSS##SS#',
+  '#SSSSSSSSSSSSS#',
+  '###############',
+  '#WWWWWWWWWWWWW#',
+  '#WWWWWWWWWWSSW#',
+  '#WWWWWWWWWSSSW#',
+  '#WWWWWWWWSSSWW#',
+  '#WWSSWWWSSSWWW#',
+  '#WWSSSWSSSWWWW#',
+  '#WWWSSSSSWWWWW#',
+  '#WWWWSSSWWWWWW#',
+  '#WWWWWSWWWWWWW#',
+  '#WWWWWWWWWWWWW#',
+  '.#############.'
+ ])
+ draw(25,19,['_'.repeat(18)])
+ }
+ return '<svg class="littleCat '+kind+'" aria-hidden="true" viewBox="0 0 '+width+' 20" shape-rendering="crispEdges">'+Array.from(pixels,([k,c])=>'<rect x="'+k%width+'" y="'+Math.floor(k/width)+'" width="1" height="1" fill="'+colors[c]+'"/>').join('')+'</svg>'
+}
+function track(n){
+ return '<ol class="daysTrack" aria-label="관찰 진행 상황">'+Array.from({length:5},(_,i)=>'<li class="'+(i<n?'filled':'')+'"><span>'+(i<n?'✓':'')+'</span>'+(i+1)+'일차</li>').join('')+'</ol>'
+}
+const quantity=x=>x.toLocaleString('ko-KR',{maximumFractionDigits:2})
 function numbers(values,unit){
  const u=esc(unit),total=v=>v.reduce((a,b)=>a+b,0)
- const part=(label,v)=>'<div><small>'+label+'</small><b>'+(v.length?total(v).toLocaleString('ko-KR')+' '+u:'—')+'</b><span>평균 '+(v.length?(total(v)/v.length).toFixed(2)+' '+u:'—')+'</span></div>'
+ const part=(label,v)=>'<div><small>'+label+'</small><b>'+(v.length?total(v).toLocaleString('ko-KR')+' '+u:'—')+'</b><span>평균 '+(v.length?quantity(total(v)/v.length)+' '+u:'—')+'</span></div>'
  return '<div class="totals">'+part('전체 합계',values)+part('변경 전',values.slice(0,2))+part('변경 후',values.slice(2))+'</div>'
 }
 function showStudy(){
  const s=db.study,d=db.draft||example,rows=s?.rows||[],n=rows.length,t=db.serverDay
  const last=rows.at(-1),same=last?.day===t
  let body='',statsHtml='',submit='',op=''
- const head='<div class="row"><h1>5일 관찰</h1>'+btn('practice',practice?'내 관찰로 돌아가기':'예시 5일 편집')+'</div>'
+ const head='<div class="row"><h1 class="catTitle">5일 관찰'+diaryCat('calendar')+'</h1>'+btn('practice',practice?'내 관찰로 돌아가기':'예시 5일 편집')+'</div>'
  if(practice){
   body='<small>연습용 · 실제 기록에 포함되지 않아요</small><h2>5일 미리보기</h2>'+rulesForm(d)+
    '<div class="five">'+d.values.map((v,i)=>numberField('v'+i,(i+1)+'일차',v)).join('')+'</div>'+changeForm(d)
@@ -131,8 +175,8 @@ function showStudy(){
  }else{
   const changed=s?.change
   const values=rows.map(x=>x.value)
-  statsHtml='<small>나의 관찰 · '+n+' / 5일</small><h2>'+esc(s?.metric||d.metric)+'</h2>'+numbers(values,s?.unit||d.unit)+
-   rows.map((r,i)=>'<div class="record"><b>'+(i+1)+'일차 · '+r.day+'</b><span>'+r.value+' '+esc(s.unit)+'</span><p>'+esc(r.note)+'</p></div>'+
+  statsHtml='<small>나의 관찰 · '+n+' / 5일</small>'+track(n)+'<h2>'+esc(s?.metric||d.metric)+'</h2>'+numbers(values,s?.unit||d.unit)+
+   rows.map((r,i)=>'<div class="record"><b>'+(i+1)+'일차 · '+r.day+'</b><span>'+quantity(r.value)+' '+esc(s.unit)+'</span><p>'+esc(r.note)+'</p></div>'+
     (i===1&&changed?'<div class="carry">규칙 변경 · '+clock(changed.at)+' (서울)<br>'+esc(changed.newRule)+'<br>이유 · '+esc(changed.why)+'<br>근거 · '+changed.days.join(' / ')+'</div>':'')).join('')
   body='<small>'+t+' · 서울</small>'
   if(s)body+='<h2>'+esc(s.question)+'</h2><p>처음 규칙 · '+esc(s.rule)+'</p>'+(changed?'<p>새 규칙 · '+esc(changed.newRule)+'</p>':'')
@@ -142,14 +186,14 @@ function showStudy(){
   }else if(n===5&&!same)body+='<h3>5일 기록을 모두 남겼어요.</h3>'
   else{
    if(!s)body+='<h2>1일차 관찰 시작</h2><p>첫 기록을 저장하면 질문과 지표, 단위가 고정돼요.</p>'+rulesForm(d)
-   if(same)body+='<p>오늘 기록을 수정할 수 있어요.'+(n<5?' 다음 일차는 서울 기준 날짜가 바뀌면 열려요.':' 5일 기록을 모두 남겼어요.')+'</p>'
+   if(same)body+='<p>오늘 기록은 자정 전까지 수정할 수 있어요.'+(n<5?'':' 5일 기록을 모두 남겼어요.')+'</p>'
    body+=numberField('value',(same?n:n+1)+'일차 · 오늘의 합계',same?last.value:null)+
     '<label>한 줄 회고 (선택)<textarea maxlength="500" name="note">'+esc(same?last.note:'')+'</textarea></label>'
    if(!same&&(!s||s.metric===d.metric&&s.unit===d.unit))body+=btn('copyDraft','예시값 불러오기')+'<p class="muted">예시값은 직접 관찰한 수치로 고쳐 주세요.</p>'
    submit=same?'오늘 기록 수정':'오늘 기록 저장';op='record'
   }
  }
- $('study').innerHTML=head+'<div class="studyGrid"><article><form id="daily">'+body+(submit?'<button class="primary" type="submit">'+submit+'</button>':'')+'</form></article><article>'+statsHtml+'<p class="muted">'+policy+'</p></article></div>'
+ $('study').innerHTML=head+'<div class="studyGrid"><article><form id="daily">'+body+(submit?'<button class="primary" type="submit">'+submit+'</button>':'')+'</form></article><article>'+statsHtml+'<details class="rules"><summary>집계 및 계산 규칙</summary><p class="muted">'+policy+'</p></details></article></div>'
  $('study').querySelector('[data-action="practice"]').onclick=()=>{practice=!practice;showStudy()}
  const copy=$('study').querySelector('[data-action="copyDraft"]')
  if(copy)copy.onclick=()=>{$('daily').elements.value.value=d.values[n];$('daily').elements.value.focus()}
