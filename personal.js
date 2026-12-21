@@ -132,25 +132,18 @@ function diaryCat(kind){
  draw(7,15,['.xxx','xWWWx','.xxx'])
  draw(23,15,['.xxx','xWWWx','.xxx'])
  }else{
- draw(27,3,[
-  '...##.....##...',
-  '.#############.',
-  '#SS##SSSSS##SS#',
-  '#SSSSSSSSSSSSS#',
-  '###############',
-  '#WWWWWWWWWWWWW#',
-  '#WWWWWWWWWWSSW#',
-  '#WWWWWWWWWSSSW#',
-  '#WWWWWWWWSSSWW#',
-  '#WWSSWWWSSSWWW#',
-  '#WWSSSWSSSWWWW#',
-  '#WWWSSSSSWWWWW#',
-  '#WWWWSSSWWWWWW#',
-  '#WWWWWSWWWWWWW#',
-  '#WWWWWWWWWWWWW#',
-  '.#############.'
+ draw(28,10,[
+  '..#...#..',
+  '#########',
+  '#SSSSSSS#',
+  '#WWWWWWS#',
+  '#WWWWWSS#',
+  '#WSWWSSW#',
+  '#WSSSSWW#',
+  '#WWSSWWW#',
+  '#########'
  ])
- draw(25,19,['_'.repeat(18)])
+ draw(25,19,['_'.repeat(13)])
  }
  return '<svg class="littleCat '+kind+'" aria-hidden="true" viewBox="0 0 '+width+' 20" shape-rendering="crispEdges">'+Array.from(pixels,([k,c])=>'<rect x="'+k%width+'" y="'+Math.floor(k/width)+'" width="1" height="1" fill="'+colors[c]+'"/>').join('')+'</svg>'
 }
