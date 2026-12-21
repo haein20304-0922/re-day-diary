@@ -224,3 +224,20 @@ textarea{background:repeating-linear-gradient(var(--paper) 0 29px,#e7e8e4 29px 3
 
 .littleCat.calendar{width:88px}@media(max-width:540px){.littleCat.calendar{width:66px}}
 #choosePlan{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+
+
+#content>article.planSheet{--wash:#d5e8d8;--mark:#375844}
+#content>article:nth-of-type(2){--wash:#d8e7f4;--mark:#3e5d76}
+#content>article:nth-of-type(3){--wash:#f4dcd7;--mark:#81514e}
+#content>article:not(.wide) h2 small{
+ position:relative;isolation:isolate;display:table;
+ margin:0 0 10px;padding:0;background:transparent;
+ color:var(--mark);font:650 16px/1.3 var(--mono);letter-spacing:.06em
+}
+#content>article:not(.wide) h2 small::before{
+ content:"";position:absolute;z-index:-1;inset:auto -5px 1px -4px;
+ height:43%;border-radius:3px 1px 3px 2px;transform:rotate(-1.8deg);background:var(--wash)
+}
+#content>article:not(.wide) h2{margin-top:0}
+#content>article:not(.wide)>.row:first-child,.planHead{align-items:flex-start}
+#content>article:not(.wide)>.row:first-child>button,.planHead>.addPlan{margin-top:19px}
