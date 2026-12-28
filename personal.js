@@ -156,9 +156,19 @@ function numbers(values,unit){
  const part=(label,v)=>'<div><small>'+label+'</small><b>'+(v.length?total(v).toLocaleString('ko-KR')+' '+u:'—')+'</b><span>평균 '+(v.length?quantity(total(v)/v.length)+' '+u:'—')+'</span></div>'
  return '<div class="totals">'+part('전체 합계',values)+part('변경 전',values.slice(0,2))+part('변경 후',values.slice(2))+'</div>'
 }
+function priorStudies(history){
+ if(!history.length)return ''
+ return '<details class="rules"><summary>이전 관찰 보기 · '+history.length+'건</summary><p class="muted">이전 관찰은 현재 합계와 평균에서 제외돼요.</p>'+
+ history.map((s,i)=>'<details class="rules"><summary>'+ (i+1)+'차 관찰 · '+esc(s.rows[0].day)+' ~ '+esc(s.rows.at(-1).day)+'</summary>'+
+ '<h3>'+esc(s.question)+'</h3><p>'+esc(s.metric)+' · '+esc(s.unit)+'</p><p>처음 규칙 · '+esc(s.rule)+'</p>'+
+ s.rows.map((r,j)=>'<div class="record"><b>'+(j+1)+'일차 · '+esc(r.day)+'</b><span>'+quantity(r.value)+' '+esc(s.unit)+'</span><p>'+esc(r.note)+'</p></div>').join('')+
+ (s.change?'<p>규칙 변경 · '+clock(s.change.at)+' (서울)<br>'+esc(s.change.newRule)+'<br>이유 · '+esc(s.change.why)+'</p>':'')+
+ '<small>보관 · '+clock(s.archivedAt)+' (서울)</small></details>').reverse().join('')+'</details>'
+}
 function showStudy(){
  const s=db.study,d=db.draft||example,rows=s?.rows||[],n=rows.length,t=db.serverDay
  const last=rows.at(-1),same=last?.day===t
+ const history=db.studyHistory||[],round=history.length
  let body='',statsHtml='',submit='',op=''
  const head='<div class="row"><h1 class="catTitle">5일 관찰'+diaryCat('calendar')+'</h1>'+btn('practice',practice?'내 관찰로 돌아가기':'예시 5일 편집')+'</div>'
  if(practice){
@@ -186,13 +196,20 @@ function showStudy(){
    submit=same?'오늘 기록 수정':'오늘 기록 저장';op='record'
   }
  }
- $('study').innerHTML=head+'<div class="studyGrid"><article><form id="daily">'+body+(submit?'<button class="primary" type="submit">'+submit+'</button>':'')+'</form></article><article>'+statsHtml+'<details class="rules"><summary>집계 및 계산 규칙</summary><p class="muted">'+policy+'</p></details></article></div>'
+ const restart=!practice&&n>0&&(!same||n>1)
+ const extra=practice?'':priorStudies(history)+(restart?'<div class="rules">'+btn('restartStudy','이전 기록 보관하고 새 관찰 시작')+'</div>':'')
+ $('study').innerHTML=head+'<div class="studyGrid"><article><form id="daily">'+body+(submit?'<button class="primary" type="submit">'+submit+'</button>':'')+'</form></article><article>'+statsHtml+'<details class="rules"><summary>집계 및 계산 규칙</summary><p class="muted">'+policy+'</p></details>'+extra+'</article></div>'
+ if(restart)$('study').querySelector('[data-action="restartStudy"]').onclick=()=>{
+  const info=same?'오늘 저장된 '+quantity(last.value)+' '+s.unit+'와 회고를 새 1일차로 복사해요.':'새 1일차 입력란이 열려요.'
+  if(confirm('지금까지의 기록과 규칙 변경은 이전 관찰에 보관해요. 처음 규칙으로 다시 시작하고 현재 통계는 새 기록만 사용해요. '+info+' 계속할까요?'))
+   write({op:'restart',round,day:t,last:last.updated||last.at,changeAt:s.change?.at||null})
+ }
  $('study').querySelector('[data-action="practice"]').onclick=()=>{practice=!practice;showStudy()}
  const copy=$('study').querySelector('[data-action="copyDraft"]')
  if(copy)copy.onclick=()=>{$('daily').elements.value.value=d.values[n];$('daily').elements.value.focus()}
  $('daily').onsubmit=e=>{
   e.preventDefault();if(!op)return
-  const b={op,...Object.fromEntries(new FormData(e.target))}
+  const b={op,round,...Object.fromEntries(new FormData(e.target))}
   if(op==='draft')b.values=Array.from({length:5},(_,i)=>Number(b['v'+i]))
   if(op==='record'){
    b.day=t;b.value=Number(b.value);if(same)b.replace=t

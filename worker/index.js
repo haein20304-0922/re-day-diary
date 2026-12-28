@@ -39,6 +39,18 @@ function rules(b){
 }
 function observation(d,b,now){
  const s=d.study,day=dayAt(Date.parse(now)),n=s?.rows.length||0
+ const round=d.studyHistory?.length||0
+ if(b.op!=='draft')check((b.round??0)===round,'관찰이 바뀌었어요. 새로고침해 주세요.')
+ if(b.op==='restart'){
+  const last=s?.rows.at(-1)
+  check(n>0&&b.day===day&&b.last===(last.updated||last.at)&&b.changeAt===(s.change?.at||null),'기록이 바뀌었어요. 새로고침해 주세요.')
+  const reuse=last.day===day
+  check(!reuse||n>1,'오늘 이미 새 관찰을 시작했어요.')
+  const rows=reuse?[{day,value:last.value,note:last.note,at:now,sourceAt:last.updated||last.at}]:[]
+  ;(d.studyHistory??=[]).push({...s,archivedAt:now})
+  d.study={...rules(s),startedAt:now,rows,change:null}
+  return
+ }
  if(b.op==='draft'){
   check(Array.isArray(b.values)&&b.values.length===5&&b.values.every(amount)&&text(b.newRule,120)&&text(b.why,300))
   d.draft={...rules(b),values:b.values,newRule:b.newRule,why:b.why};return
@@ -67,7 +79,7 @@ function mutate(d,b,now){
  const task=k=>{const t=entitled(d.tasks,k);plan(t.planId);return t}
  const common=uuid(id)&&text(title)&&[1,2,3].includes(priority)&&minutes(m)
  switch(op){
- case 'draft':case 'record':case 'change':return observation(d,b,now)
+ case 'draft':case 'record':case 'change':case 'restart':return observation(d,b,now)
  case 'plan':
   check(common&&date(start)&&date(end)&&start<=end&&text(success,600)&&str(improvement,400))
   if(b.create===true){check(!d.plans.some(p=>p.id===id));d.plans.push({id,created:now,deleted:0})}else plan(id)
